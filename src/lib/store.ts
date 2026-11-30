@@ -44,8 +44,20 @@ export type ConfirmacaoSalva = Confirmacao & { atualizadoEm: string }
 export type ReservaSalva = Omit<Reserva, 'limite'> & { criadoEm: string }
 export type DadosPainel = { confirmacoes: ConfirmacaoSalva[]; reservas: ReservaSalva[] }
 
-/** Sem Firebase configurado, tudo fica só no navegador (para testar). */
-export const MODO_DEMO = !CONFIG.firebase
+/**
+ * Sem Firebase configurado, tudo fica só no navegador (para testar).
+ * Em desenvolvimento, `?demo` na URL força esse modo sem tocar no banco de verdade.
+ */
+export const MODO_DEMO = !CONFIG.firebase || (import.meta.env.DEV && new URLSearchParams(location.search).has('demo'))
+
+/** Link (e preço, opcional) que os papais colaram no painel para um presente */
+export type LinkPresente = {
+  link: string
+  /** 0 = mantém o preço da lista */
+  preco: number
+}
+/** itemId → link colado no painel (vale mais que o da lista no código) */
+export type LinksPresentes = Record<string, LinkPresente>
 
 export const totalPessoas = (c: Pick<Confirmacao, 'status' | 'dependentes'>) =>
   c.status === 'sim' ? 1 + c.dependentes.length : 0
@@ -57,6 +69,7 @@ export class ErroServidor extends Error {}
 const CHAVE_DEMO = 'cha-marianne:demo'
 const CHAVE_MINHA = 'cha-marianne:minha-confirmacao'
 const CHAVE_MINHAS_RESERVAS = 'cha-marianne:minhas-reservas'
+const CHAVE_DEMO_LINKS = 'cha-marianne:demo-links'
 
 function safeLocal() {
   try {
@@ -341,4 +354,69 @@ export async function excluirConfirmacao(c: Pick<Confirmacao, 'id' | 'publico'>)
   lote.delete(doc(db, 'confirmacoes', c.id))
   if (c.publico) lote.delete(doc(db, 'presencas', c.publico))
   await lote.commit()
+}
+
+/* ---------------- links dos presentes (editados no painel) ---------------- */
+
+const ouvintesDemoLinks = new Set<(l: LinksPresentes) => void>()
+
+/** Acompanha, ao vivo, os links que os papais colaram no painel */
+export function observarLinks(aoMudar: (l: LinksPresentes) => void, aoErrar: (e: unknown) => void): () => void {
+  if (MODO_DEMO) {
+    aoMudar(ler<LinksPresentes>(CHAVE_DEMO_LINKS, {}))
+    ouvintesDemoLinks.add(aoMudar)
+    return () => ouvintesDemoLinks.delete(aoMudar)
+  }
+  let parado = false
+  let parar = () => {}
+  void (async () => {
+    try {
+      const [db, { collection, onSnapshot }] = await Promise.all([banco(), import('firebase/firestore')])
+      if (parado) return
+      parar = onSnapshot(
+        collection(db, 'linksPresentes'),
+        (s) => {
+          const l: LinksPresentes = {}
+          for (const d of s.docs) {
+            const x = d.data()
+            l[d.id] = { link: typeof x.link === 'string' ? x.link : '', preco: typeof x.preco === 'number' ? x.preco : 0 }
+          }
+          aoMudar(l)
+        },
+        aoErrar,
+      )
+    } catch (e) {
+      aoErrar(e)
+    }
+  })()
+  return () => {
+    parado = true
+    parar()
+  }
+}
+
+/** Grava (ou troca) o link de um presente. Só o painel tem permissão. */
+export async function salvarLink(itemId: string, valor: LinkPresente): Promise<void> {
+  if (MODO_DEMO) {
+    await espera(400)
+    const l = { ...ler<LinksPresentes>(CHAVE_DEMO_LINKS, {}), [itemId]: valor }
+    gravar(CHAVE_DEMO_LINKS, l)
+    ouvintesDemoLinks.forEach((f) => f(l))
+    return
+  }
+  const [db, { doc, setDoc, serverTimestamp }] = await Promise.all([banco(), import('firebase/firestore')])
+  await comLimite(setDoc(doc(db, 'linksPresentes', itemId), { link: valor.link, preco: valor.preco, atualizadoEm: serverTimestamp() }), 20000)
+}
+
+/** Tira o link colado no painel (o presente volta ao que está na lista do código) */
+export async function removerLink(itemId: string): Promise<void> {
+  if (MODO_DEMO) {
+    const l = { ...ler<LinksPresentes>(CHAVE_DEMO_LINKS, {}) }
+    delete l[itemId]
+    gravar(CHAVE_DEMO_LINKS, l)
+    ouvintesDemoLinks.forEach((f) => f(l))
+    return
+  }
+  const [db, { doc, deleteDoc }] = await Promise.all([banco(), import('firebase/firestore')])
+  await comLimite(deleteDoc(doc(db, 'linksPresentes', itemId)), 20000)
 }

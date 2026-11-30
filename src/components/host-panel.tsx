@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { ArrowLeft, Copy, Download, Gift, KeyRound, LoaderCircle, LogOut, Mail, MessageCircle, RefreshCw, Search, Send, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, Copy, Download, Gift, KeyRound, Link2, LoaderCircle, LogOut, Mail, MessageCircle, RefreshCw, Search, Send, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { CONFIG } from '@/config'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FRALDAS, PRESENTES } from '@/data/presentes'
+import { useRespostas } from '@/hooks/use-respostas'
 import { linkConvite, mensagemConvite, whatsLink } from '@/lib/evento'
 import {
   carregarPainel,
@@ -20,10 +21,11 @@ import {
 } from '@/lib/store'
 import { filtrarPorTexto, plural, whatsDoTelefone } from '@/lib/texto'
 import { cn } from '@/lib/utils'
+import { AbaLinks } from './painel-links'
 import { Avatar, NumeroAnimado } from './primitives'
 
 type Filtro = 'todos' | 'sim' | 'nao'
-type Aba = 'confirmacoes' | 'presentes'
+type Aba = 'confirmacoes' | 'presentes' | 'links'
 
 async function copiar(texto: string, aviso: string) {
   try {
@@ -218,6 +220,8 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
   const [busca, setBusca] = useState('')
 
   const { confirmacoes, reservas } = dados
+  const { links } = useRespostas()
+  const semLink = PRESENTES.filter((p) => !(links[p.id]?.link || p.link)).length
   const resumo = useMemo(() => {
     const sim = confirmacoes.filter((c) => c.status === 'sim')
     return {
@@ -298,7 +302,8 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
             {(
               [
                 ['confirmacoes', 'Confirmações', Users, confirmacoes.length],
-                ['presentes', 'Presentes', Gift, reservas.length],
+                ['presentes', 'Reservas', Gift, reservas.length],
+                ['links', 'Links', Link2, semLink],
               ] as const
             ).map(([valor, rotulo, Icone, n]) => (
               <button
@@ -335,7 +340,9 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
           </div>
         </div>
 
-        {aba === 'confirmacoes' ? (
+        {aba === 'links' ? (
+          <AbaLinks busca={busca} />
+        ) : aba === 'confirmacoes' ? (
           <>
             <div role="group" aria-label="Filtrar" className="mt-4 flex gap-1.5">
               {filtros.map(([valor, rotulo, n]) => (

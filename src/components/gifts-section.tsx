@@ -23,11 +23,12 @@ import {
 import { CONFIG } from '@/config'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { CATEGORIAS, FRALDAS, NOTA_FRALDAS, PRESENTES, TEXTO_PRESENTES, type Categoria, type MarcaFralda } from '@/data/presentes'
+import { CATEGORIAS, FRALDAS, NOTA_FRALDAS, PRESENTES, TEXTO_PRESENTES, type Categoria, type MarcaFralda, type Presente } from '@/data/presentes'
 import { FOTOS_ILUSTRATIVAS } from '@/data/fotos-ilustrativas'
 import { useRespostas } from '@/hooks/use-respostas'
-import { ErroServidor, MODO_DEMO } from '@/lib/store'
+import { ErroServidor, MODO_DEMO, type LinksPresentes } from '@/lib/store'
 import { filtrarPorTexto, novoId, plural } from '@/lib/texto'
+import { loja, semLoja } from '@/lib/lojas'
 import { cn } from '@/lib/utils'
 import { SeloCoracao, soltarConfete } from './celebracao'
 import { CATEGORIA_VISUAL, fotoDoItem, iconeDoItem, Miniatura, SeloCategoria, TOM_FRALDAS, type Tom } from './gift-icon'
@@ -53,40 +54,6 @@ type Item = {
   cat?: Categoria
   /** só nas fraldas: marcas que a família usa */
   marcas?: MarcaFralda[]
-}
-
-/* ---------------- lojas ---------------- */
-const LOJAS: [RegExp, string][] = [
-  [/mercadolivre/, 'Mercado Livre'],
-  [/shp\.ee|shopee/, 'Shopee'],
-  [/shein/, 'Shein'],
-  [/toitoiloja/, 'Toi Toi'],
-  [/(^|\.)a\.co$|amazon/, 'Amazon'],
-  [/tetilookinhos/, 'Téti Lookinhos'],
-  [/lojapapi/, 'Papi'],
-  [/aimebabykids/, 'Aimé'],
-  [/irmassampaio/, 'Irmãs Sampaio'],
-  [/sipetit/, 'Si Petit'],
-  [/phitobe/, 'Phitobe'],
-]
-
-function loja(link?: string) {
-  if (!link) return undefined
-  try {
-    const host = new URL(link).hostname.replace(/^www\./, '')
-    return LOJAS.find(([re]) => re.test(host))?.[1] ?? host
-  } catch {
-    return 'loja'
-  }
-}
-
-/** "Fralda de Boca Floral – Toi Toi" → "Fralda de Boca Floral" (a loja aparece à parte) */
-function semLoja(nome: string, nomeLoja?: string) {
-  if (!nomeLoja) return nome
-  const partes = nome.split(' – ')
-  return partes.length > 1 && partes.at(-1)!.toLowerCase().startsWith(nomeLoja.toLowerCase().split(' ')[0])
-    ? partes.slice(0, -1).join(' – ')
-    : nome
 }
 
 /* ---------------- preços ---------------- */
@@ -127,7 +94,8 @@ function Preco({ item, className }: { item: Pick<Item, 'preco' | 'aprox'>; class
 }
 
 /* ---------------- dados ---------------- */
-const ITENS: (Item & { cat: Categoria })[] = PRESENTES.map((p) => {
+type ItemLista = Item & { cat: Categoria }
+function montarItem(p: Presente): ItemLista {
   const nomeLoja = loja(p.link)
   return {
     ...p,
@@ -139,7 +107,18 @@ const ITENS: (Item & { cat: Categoria })[] = PRESENTES.map((p) => {
     tom: CATEGORIA_VISUAL[p.cat].tom,
     unidade: ['unidade', 'unidades'],
   }
-})
+}
+const ITENS: ItemLista[] = PRESENTES.map(montarItem)
+
+/** Aplica os links (e preços) que os papais colaram no painel por cima da lista do código */
+function comLinks(links: LinksPresentes): ItemLista[] {
+  if (!Object.keys(links).length) return ITENS
+  return PRESENTES.map((p, i) => {
+    const l = links[p.id]
+    if (!l?.link) return ITENS[i]
+    return montarItem({ ...p, link: l.link, ...(l.preco > 0 && { preco: l.preco, aprox: false }) })
+  })
+}
 const ITENS_FRALDA: Item[] = FRALDAS.map((f) => ({
   id: f.id,
   nome: f.rotulo,
@@ -167,8 +146,9 @@ const reduzirMovimento = () => matchMedia('(prefers-reduced-motion: reduce)').ma
    Seção
    ===================================================================== */
 export function SecaoPresentes() {
-  const { publico, minhasReservas } = useRespostas()
+  const { publico, minhasReservas, links } = useRespostas()
   const { reservas } = publico
+  const itens = useMemo(() => comLinks(links), [links])
   const [cat, setCat] = useState<Categoria | 'todas'>('todas')
   const [busca, setBusca] = useState('')
   const [faixa, setFaixa] = useState<FaixaId>('todas')
@@ -198,10 +178,10 @@ export function SecaoPresentes() {
 
   // categoria + busca + disponibilidade (antes do preço, para contar cada faixa)
   const semFaixa = useMemo(() => {
-    let base = cat === 'todas' ? ITENS : ITENS.filter((i) => i.cat === cat)
+    let base = cat === 'todas' ? itens : itens.filter((i) => i.cat === cat)
     if (soFaltam) base = base.filter((i) => !(i.qtd > 0 && (reservas[i.id] ?? 0) >= i.qtd))
     return filtrarPorTexto(base, termo, (i) => `${i.nome} ${i.desc ?? ''} ${i.cat} ${i.loja ?? ''}`)
-  }, [cat, termo, soFaltam, reservas])
+  }, [itens, cat, termo, soFaltam, reservas])
 
   const porFaixa = useMemo(() => {
     const m = new Map<FaixaId, number>()
@@ -221,7 +201,7 @@ export function SecaoPresentes() {
   const agrupado = cat === 'todas' && !termo.trim() && ordem === 'sugestao'
 
   const grupos = useMemo(() => {
-    const m = new Map<Categoria, typeof ITENS>()
+    const m = new Map<Categoria, ItemLista[]>()
     for (const i of filtrados) m.set(i.cat, [...(m.get(i.cat) ?? []), i])
     return CATEGORIAS.filter((c) => m.has(c)).map((c) => [c, m.get(c)!] as const)
   }, [filtrados])

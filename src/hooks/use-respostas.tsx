@@ -5,10 +5,12 @@ import {
   lerMinhaConfirmacao,
   lerMinhasReservas,
   MODO_DEMO,
+  observarLinks,
   observarPublico,
   salvarConfirmacao,
   salvarReserva,
   type Confirmacao,
+  type LinksPresentes,
   type Publico,
   type Reserva,
 } from '@/lib/store'
@@ -25,6 +27,8 @@ type Valor = {
   /** reservas feitas neste aparelho: itemId → quantidade */
   minhasReservas: Record<string, number>
   reservar: (r: Reserva) => Promise<void>
+  /** links que os papais colaram no painel (ao vivo) */
+  links: LinksPresentes
 }
 
 const VAZIO: Publico = { pessoas: 0, confirmacoes: 0, reservas: {} }
@@ -37,6 +41,10 @@ export function RespostasProvider({ children }: { children: ReactNode }) {
   const [minhasReservas, setMinhasReservas] = useState(lerMinhasReservas)
   // muda para reabrir a escuta (botão "tentar de novo" e modo demonstração)
   const [rodada, setRodada] = useState(0)
+  const [links, setLinks] = useState<LinksPresentes>({})
+
+  // sem os links do painel a lista continua funcionando com os do código
+  useEffect(() => observarLinks(setLinks, (err) => console.error(err)), [])
 
   useEffect(() => {
     return observarPublico(
@@ -74,8 +82,8 @@ export function RespostasProvider({ children }: { children: ReactNode }) {
   )
 
   const valor = useMemo(
-    () => ({ publico, estado, recarregar, minha, confirmar, minhasReservas, reservar }),
-    [publico, estado, recarregar, minha, confirmar, minhasReservas, reservar],
+    () => ({ publico, estado, recarregar, minha, confirmar, minhasReservas, reservar, links }),
+    [publico, estado, recarregar, minha, confirmar, minhasReservas, reservar, links],
   )
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }

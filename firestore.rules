@@ -3,6 +3,7 @@ rules_version = '2';
 // Regras do banco do chá de bebê.
 //  - Público (qualquer visitante lê): presencas e reservas — só números, sem dados pessoais.
 //  - Privado (só o painel lê): confirmacoes e reservasNomes — nome, telefone, e-mail, recado.
+//  - linksPresentes: público para ler, só o painel grava (links das lojas que os papais colam).
 // Convidados só podem gravar no formato esperado; ninguém apaga, exceto o painel.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -67,6 +68,20 @@ service cloud.firestore {
         && d().qtd is int && d().qtd >= 1 && d().qtd <= 50
         && texto(d().nome, 1, 120)
         && agora(d().criadoEm);
+    }
+
+    // Links dos presentes colados pelos papais no painel (o id é o id do presente).
+    // Todo mundo lê (aparecem na lista); só o painel grava.
+    match /linksPresentes/{id} {
+      allow read: if true;
+      allow create, update: if admin()
+        && id.size() >= 1 && id.size() <= 80
+        && chaves(['link', 'preco', 'atualizadoEm'])
+        && texto(d().link, 8, 1000)
+        && d().link.matches('https?://.+')
+        && d().preco is number && d().preco >= 0 && d().preco <= 100000
+        && agora(d().atualizadoEm);
+      allow delete: if admin();
     }
   }
 }
