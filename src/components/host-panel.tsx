@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { ArrowLeft, Copy, Download, Gift, KeyRound, Link2, LoaderCircle, LogOut, Mail, MessageCircle, RefreshCw, Search, Send, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, Copy, Download, FileSpreadsheet, Gift, KeyRound, Link2, LoaderCircle, LogOut, Mail, MessageCircle, RefreshCw, Search, Send, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { CONFIG } from '@/config'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { FRALDAS, PRESENTES } from '@/data/presentes'
 import { useRespostas } from '@/hooks/use-respostas'
 import { linkConvite, mensagemConvite, whatsLink } from '@/lib/evento'
+import { baixarPlanilhaConvidados } from '@/lib/planilha'
 import {
   carregarPainel,
   entrarPainel,
@@ -218,6 +219,26 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
   const [aba, setAba] = useState<Aba>('confirmacoes')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [busca, setBusca] = useState('')
+  const [gerandoExcel, setGerandoExcel] = useState(false)
+
+  async function exportarExcel() {
+    if (!dados.confirmacoes.some((c) => c.status === 'sim')) {
+      toast.info('Ainda ninguém confirmou presença')
+      return
+    }
+    setGerandoExcel(true)
+    try {
+      const { convites, pessoas } = await baixarPlanilhaConvidados(dados.confirmacoes)
+      toast.success('Planilha baixada', {
+        description: `${plural(pessoas, 'pessoa', 'pessoas')} em ${plural(convites, 'convite', 'convites')}, cada um com seus acompanhantes`,
+      })
+    } catch (e) {
+      console.error(e)
+      toast.error('Não foi possível gerar a planilha agora')
+    } finally {
+      setGerandoExcel(false)
+    }
+  }
 
   const { confirmacoes, reservas } = dados
   const { links } = useRespostas()
@@ -334,8 +355,15 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
                 className="h-11 rounded-full bg-card pl-10 text-base md:text-sm"
               />
             </label>
-            <Button variant="outline" onClick={() => baixarCsv(dados)} title="Baixar planilha (CSV)">
+            <Button variant="outline" onClick={() => baixarCsv(dados)} title="Baixar todos os dados (CSV)">
               <Download /> CSV
+            </Button>
+            <Button
+              onClick={() => void exportarExcel()}
+              disabled={gerandoExcel}
+              title="Baixar a lista dos confirmados, cada um com seus acompanhantes (Excel)"
+            >
+              {gerandoExcel ? <LoaderCircle className="animate-spin" /> : <FileSpreadsheet />} Excel
             </Button>
           </div>
         </div>
@@ -453,7 +481,7 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
           </ul>
         )}
         <p className="mt-4 text-center text-sm text-muted-foreground">
-          Os dados ficam guardados no Firebase (projeto “bonjour-marianne-cha”). Baixe o CSV para abrir no Excel ou no Google Planilhas.
+          Os dados ficam guardados no Firebase (projeto “bonjour-marianne-cha”). O botão Excel baixa a lista de quem vem, com os acompanhantes de cada um; o CSV traz todos os dados.
         </p>
       </section>
     </>
