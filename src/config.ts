@@ -41,7 +41,7 @@ export const CONFIG: Config = {
 
   local: {
     nome: 'Salão de Festas',
-    endereco: 'Rua Adele, 95',
+    endereco: 'R. Adele, 95 - Jardim Dom Bosco, São Paulo - SP, 04757-050',
     // Link do Google Maps (opcional). Vazio = busca automática pelo endereço.
     mapsUrl: '',
   },

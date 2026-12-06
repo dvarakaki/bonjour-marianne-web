@@ -1,4 +1,5 @@
 import { CONFIG } from '@/config'
+import { CATEGORIAS, type Presente } from '@/data/presentes'
 import { autenticacao, banco, EMAIL_PAINEL } from '@/lib/firebase'
 import { novoId } from '@/lib/texto'
 
@@ -70,6 +71,7 @@ const CHAVE_DEMO = 'cha-marianne:demo'
 const CHAVE_MINHA = 'cha-marianne:minha-confirmacao'
 const CHAVE_MINHAS_RESERVAS = 'cha-marianne:minhas-reservas'
 const CHAVE_DEMO_LINKS = 'cha-marianne:demo-links'
+const CHAVE_DEMO_EXTRAS = 'cha-marianne:demo-extras'
 
 function safeLocal() {
   try {
@@ -419,4 +421,91 @@ export async function removerLink(itemId: string): Promise<void> {
   }
   const [db, { doc, deleteDoc }] = await Promise.all([banco(), import('firebase/firestore')])
   await comLimite(deleteDoc(doc(db, 'linksPresentes', itemId)), 20000)
+}
+
+/* ---------------- presentes novos (criados no painel) ---------------- */
+
+/** Presente que os papais adicionaram pelo painel (não está na lista do código) */
+export type PresenteExtra = Presente & { criadoEm: string }
+
+const ouvintesDemoExtras = new Set<(l: PresenteExtra[]) => void>()
+const lerDemoExtras = () => ler<PresenteExtra[]>(CHAVE_DEMO_EXTRAS, [])
+const emitirDemoExtras = (l: PresenteExtra[]) => {
+  gravar(CHAVE_DEMO_EXTRAS, l)
+  ouvintesDemoExtras.forEach((f) => f(l))
+}
+
+/** Acompanha, ao vivo, os presentes adicionados no painel (mais novos primeiro) */
+export function observarExtras(aoMudar: (l: PresenteExtra[]) => void, aoErrar: (e: unknown) => void): () => void {
+  if (MODO_DEMO) {
+    aoMudar(lerDemoExtras())
+    ouvintesDemoExtras.add(aoMudar)
+    return () => ouvintesDemoExtras.delete(aoMudar)
+  }
+  let parado = false
+  let parar = () => {}
+  void (async () => {
+    try {
+      const [db, { collection, onSnapshot }] = await Promise.all([banco(), import('firebase/firestore')])
+      if (parado) return
+      parar = onSnapshot(
+        collection(db, 'presentesExtras'),
+        (s) => {
+          const l: PresenteExtra[] = []
+          for (const d of s.docs) {
+            const x = d.data()
+            // ignora o que não tiver o formato esperado (ex.: categoria que deixou de existir)
+            if (typeof x.nome !== 'string' || !CATEGORIAS.includes(x.cat)) continue
+            l.push({
+              id: d.id,
+              nome: x.nome,
+              desc: x.desc || undefined,
+              cat: x.cat,
+              qtd: typeof x.qtd === 'number' ? x.qtd : 0,
+              preco: typeof x.preco === 'number' ? x.preco : 0,
+              link: x.link || undefined,
+              criadoEm: iso(x.criadoEm),
+            })
+          }
+          aoMudar(l.sort((a, b) => b.criadoEm.localeCompare(a.criadoEm)))
+        },
+        aoErrar,
+      )
+    } catch (e) {
+      aoErrar(e)
+    }
+  })()
+  return () => {
+    parado = true
+    parar()
+  }
+}
+
+/** Cria ou edita um presente adicionado pelo painel */
+export async function salvarExtra(p: Presente, criadoEm?: string): Promise<void> {
+  const dados = { nome: p.nome, desc: p.desc ?? '', cat: p.cat, qtd: p.qtd, preco: p.preco, link: p.link ?? '' }
+  if (MODO_DEMO) {
+    await espera(400)
+    const l = lerDemoExtras().filter((x) => x.id !== p.id)
+    emitirDemoExtras([{ ...p, criadoEm: criadoEm ?? new Date().toISOString() }, ...l].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm)))
+    return
+  }
+  const [db, { doc, setDoc, serverTimestamp, Timestamp }] = await Promise.all([banco(), import('firebase/firestore')])
+  await comLimite(
+    setDoc(doc(db, 'presentesExtras', p.id), {
+      ...dados,
+      criadoEm: criadoEm ? Timestamp.fromDate(new Date(criadoEm)) : serverTimestamp(),
+    }),
+    20000,
+  )
+}
+
+/** Tira da lista um presente adicionado pelo painel */
+export async function removerExtra(id: string): Promise<void> {
+  if (MODO_DEMO) {
+    emitirDemoExtras(lerDemoExtras().filter((x) => x.id !== id))
+    return
+  }
+  const [db, { doc, deleteDoc }] = await Promise.all([banco(), import('firebase/firestore')])
+  await comLimite(deleteDoc(doc(db, 'presentesExtras', id)), 20000)
 }

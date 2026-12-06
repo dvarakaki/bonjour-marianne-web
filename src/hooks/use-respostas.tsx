@@ -5,12 +5,14 @@ import {
   lerMinhaConfirmacao,
   lerMinhasReservas,
   MODO_DEMO,
+  observarExtras,
   observarLinks,
   observarPublico,
   salvarConfirmacao,
   salvarReserva,
   type Confirmacao,
   type LinksPresentes,
+  type PresenteExtra,
   type Publico,
   type Reserva,
 } from '@/lib/store'
@@ -29,6 +31,8 @@ type Valor = {
   reservar: (r: Reserva) => Promise<void>
   /** links que os papais colaram no painel (ao vivo) */
   links: LinksPresentes
+  /** presentes que os papais adicionaram pelo painel (ao vivo) */
+  extras: PresenteExtra[]
 }
 
 const VAZIO: Publico = { pessoas: 0, confirmacoes: 0, reservas: {} }
@@ -43,8 +47,11 @@ export function RespostasProvider({ children }: { children: ReactNode }) {
   const [rodada, setRodada] = useState(0)
   const [links, setLinks] = useState<LinksPresentes>({})
 
-  // sem os links do painel a lista continua funcionando com os do código
+  const [extras, setExtras] = useState<PresenteExtra[]>([])
+
+  // sem os dados do painel a lista continua funcionando com o que está no código
   useEffect(() => observarLinks(setLinks, (err) => console.error(err)), [])
+  useEffect(() => observarExtras(setExtras, (err) => console.error(err)), [])
 
   useEffect(() => {
     return observarPublico(
@@ -82,8 +89,8 @@ export function RespostasProvider({ children }: { children: ReactNode }) {
   )
 
   const valor = useMemo(
-    () => ({ publico, estado, recarregar, minha, confirmar, minhasReservas, reservar, links }),
-    [publico, estado, recarregar, minha, confirmar, minhasReservas, reservar, links],
+    () => ({ publico, estado, recarregar, minha, confirmar, minhasReservas, reservar, links, extras }),
+    [publico, estado, recarregar, minha, confirmar, minhasReservas, reservar, links, extras],
   )
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }

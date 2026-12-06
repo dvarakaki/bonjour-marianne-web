@@ -130,8 +130,6 @@ const ITENS_FRALDA: Item[] = FRALDAS.map((f) => ({
   unidade: ['pacote', 'pacotes'],
   marcas: f.marcas,
 }))
-const CONTAGEM = new Map<Categoria, number>()
-for (const i of ITENS) CONTAGEM.set(i.cat, (CONTAGEM.get(i.cat) ?? 0) + 1)
 
 const PREVIA = 4
 const POR_PAGINA = 12
@@ -146,9 +144,15 @@ const reduzirMovimento = () => matchMedia('(prefers-reduced-motion: reduce)').ma
    Seção
    ===================================================================== */
 export function SecaoPresentes() {
-  const { publico, minhasReservas, links } = useRespostas()
+  const { publico, minhasReservas, links, extras } = useRespostas()
   const { reservas } = publico
-  const itens = useMemo(() => comLinks(links), [links])
+  // presentes adicionados pelos papais no painel entram primeiro, cada um na sua categoria
+  const itens = useMemo(() => [...extras.map(montarItem), ...comLinks(links)], [extras, links])
+  const contagem = useMemo(() => {
+    const m = new Map<Categoria, number>()
+    for (const i of itens) m.set(i.cat, (m.get(i.cat) ?? 0) + 1)
+    return m
+  }, [itens])
   const [cat, setCat] = useState<Categoria | 'todas'>('todas')
   const [busca, setBusca] = useState('')
   const [faixa, setFaixa] = useState<FaixaId>('todas')
@@ -168,13 +172,13 @@ export function SecaoPresentes() {
   const progresso = useMemo(() => {
     let total = 0
     let garantidos = 0
-    for (const i of [...ITENS_FRALDA, ...ITENS]) {
+    for (const i of [...ITENS_FRALDA, ...itens]) {
       if (!i.qtd) continue
       total += i.qtd
       garantidos += Math.min(i.qtd, reservas[i.id] ?? 0)
     }
     return { total, garantidos, pct: total ? garantidos / total : 0 }
-  }, [reservas])
+  }, [itens, reservas])
 
   // categoria + busca + disponibilidade (antes do preço, para contar cada faixa)
   const semFaixa = useMemo(() => {
@@ -325,7 +329,7 @@ export function SecaoPresentes() {
         {/* ---------------- Enxoval ---------------- */}
         <div className="mt-16" ref={topoLista} style={{ scrollMarginTop: 8 }}>
           <CabecalhoBloco
-            sobretitulo={`${ITENS.length} sugestões`}
+            sobretitulo={`${itens.length} sugestões`}
             titulo="Enxoval e mimos"
             descricao="Busque, filtre por categoria ou por valor e escolha com o coração."
           />
@@ -394,7 +398,7 @@ export function SecaoPresentes() {
                 aria-label="Categorias"
                 className="relative mt-2 -mb-0.5 flex gap-1 overflow-x-auto scroll-smooth px-0.5 pb-0.5 [mask-image:linear-gradient(90deg,transparent,#000_10px,#000_calc(100%-28px),transparent)] [scrollbar-width:none] lg:flex-wrap lg:overflow-visible lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
               >
-                <ChipCategoria ativo={cat === 'todas'} valor="todas" onClick={() => escolherCategoria('todas')} rotulo="Todas" n={ITENS.length} Icone={Sparkles} />
+                <ChipCategoria ativo={cat === 'todas'} valor="todas" onClick={() => escolherCategoria('todas')} rotulo="Todas" n={itens.length} Icone={Sparkles} />
                 {CATEGORIAS.map((c) => (
                   <ChipCategoria
                     key={c}
@@ -403,7 +407,7 @@ export function SecaoPresentes() {
                     onClick={() => escolherCategoria(c)}
                     rotulo={CATEGORIA_VISUAL[c].curto}
                     titulo={c}
-                    n={CONTAGEM.get(c) ?? 0}
+                    n={contagem.get(c) ?? 0}
                     Icone={CATEGORIA_VISUAL[c].Icone}
                   />
                 ))}

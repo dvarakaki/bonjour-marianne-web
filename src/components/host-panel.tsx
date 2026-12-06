@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { ArrowLeft, Copy, Download, FileSpreadsheet, Gift, KeyRound, Link2, LoaderCircle, LogOut, Mail, MessageCircle, RefreshCw, Search, Send, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, Copy, Download, FileSpreadsheet, Gift, KeyRound, ListPlus, LoaderCircle, LogOut, Mail, MessageCircle, RefreshCw, Search, Send, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { CONFIG } from '@/config'
 import { Button } from '@/components/ui/button'
@@ -241,8 +241,8 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
   }
 
   const { confirmacoes, reservas } = dados
-  const { links } = useRespostas()
-  const semLink = PRESENTES.filter((p) => !(links[p.id]?.link || p.link)).length
+  const { extras } = useRespostas()
+  const nomeItem = (id: string) => NOMES_ITENS.get(id) ?? extras.find((x) => x.id === id)?.nome
   const resumo = useMemo(() => {
     const sim = confirmacoes.filter((c) => c.status === 'sim')
     return {
@@ -268,9 +268,10 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
       filtrarPorTexto(
         [...reservas].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm)),
         busca,
-        (r) => `${r.nome} ${r.item} ${NOMES_ITENS.get(r.itemId) ?? ''}`,
+        (r) => `${r.nome} ${r.item} ${nomeItem(r.itemId) ?? ''}`,
       ),
-    [reservas, busca],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reservas, busca, extras],
   )
 
   const cartoes = [
@@ -324,7 +325,7 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
               [
                 ['confirmacoes', 'Confirmações', Users, confirmacoes.length],
                 ['presentes', 'Reservas', Gift, reservas.length],
-                ['links', 'Links', Link2, semLink],
+                ['links', 'Lista', ListPlus, PRESENTES.length + extras.length],
               ] as const
             ).map(([valor, rotulo, Icone, n]) => (
               <button
@@ -457,7 +458,7 @@ function Conteudo({ dados, onMudou }: { dados: DadosPainel; onMudou: () => void 
                   {r.qtd}×
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="leading-snug font-medium">{NOMES_ITENS.get(r.itemId) ?? r.item}</p>
+                  <p className="leading-snug font-medium">{nomeItem(r.itemId) ?? r.item}</p>
                   <p className="text-sm text-muted-foreground">
                     {r.nome} · {quando(r.criadoEm)}
                   </p>
